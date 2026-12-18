@@ -79,6 +79,8 @@ docker kill llm-serving-lab-vllm-1
 | `VLLMQueueHigh` | 排隊超過 10 個請求，持續 1 分鐘 |
 | `VLLMSlowFirstToken` | 第一個字的 p95 延遲超過 2 秒，持續 1 分鐘 |
 
+這三個網頁開在 `0.0.0.0`，從別台電腦看時，把 `localhost` 換成這台的 IP。它們不用登入，所以只在信任的網路上開。vLLM 和 Ollama 的 API 沒有金鑰，只開在本機。
+
 每條告警怎麼處理、演練結果，寫在 [docs/SOP.md](docs/SOP.md)。目前沒有接 Email 或 Discord 這類通知，告警只在 Alertmanager 網頁上看得到。
 
 ![兩場演練時的儀表板](docs/dashboard.png)

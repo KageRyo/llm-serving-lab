@@ -1,4 +1,5 @@
-# 兩個服務都只開在本機（127.0.0.1），也不會開機自動啟動，免得一直佔著 GPU。
+# 模型 API 沒有設金鑰，只開在本機（127.0.0.1）；監控網頁開在 0.0.0.0，讓其他電腦也能看。
+# 都不會開機自動啟動，免得一直佔著 GPU。
 name: llm-serving-lab
 
 x-gpu: &gpu
@@ -63,17 +64,17 @@ services:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus:/prometheus
-    ports: ["127.0.0.1:19090:9090"]
+    ports: ["0.0.0.0:19090:9090"]
 
   alertmanager:
     image: prom/alertmanager:v0.35.1
     volumes:
       - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
-    ports: ["127.0.0.1:19093:9093"]
+    ports: ["0.0.0.0:19093:9093"]
 
   grafana:
     image: grafana/grafana:13.1.0
-    environment:                     # 只給本機看，所以免登入、只能檢視
+    environment:                     # 免登入，但只能檢視、不能改
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
@@ -84,7 +85,7 @@ services:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/etc/lab-dashboards:ro
       - grafana:/var/lib/grafana       # 第一次建資料庫要幾分鐘，存起來就不用重跑
-    ports: ["127.0.0.1:13000:3000"]
+    ports: ["0.0.0.0:13000:3000"]
 
 volumes:
   ollama:
