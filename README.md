@@ -1,6 +1,6 @@
 # llm-serving-lab
 
-在自己的 RTX 3090（24 GB）上跑 vLLM 和 Ollama，用同一個模型、同一組問題比較兩者在多人同時使用時的差別，再接上監控、告警和 API Gateway。
+在自己的 RTX 3090（24 GB）上跑 vLLM 和 Ollama，用同一個模型、同一組問題比較兩者在多人同時使用時的差別，再接上監控、告警、API Gateway 和聊天網頁。
 
 模型是 `Qwen3-4B-Instruct-2507`。vLLM 用 bf16；Ollama 用 fp16 和 q4_K_M（4-bit 量化）兩種。
 
@@ -91,6 +91,22 @@ docker run --rm ghcr.io/sigstore/cosign/cosign:v3.1.7 verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/berriai/litellm@sha256:82cf850efed986f1ccef9a0b1d4c05b142636a33c13fca14e740fe7d0e1ce735
 ```
+
+## 聊天網頁
+
+用 Open WebUI，網址是 http://127.0.0.1:13080 。它有自己的 Gateway 金鑰，所以用量會分開記，vLLM 掛掉時也會自動換 Ollama。
+
+```bash
+uv run scripts/init_webui_env.py        # 第一次用，Gateway 要先開著
+docker compose up -d webui
+grep ADMIN webui.env                    # 登入帳號和密碼
+```
+
+- 不開放註冊，也關掉執行程式碼、外掛和自動化。
+- 放在獨立網路，只連得到 Gateway，碰不到模型、資料庫和監控。
+- 內建工具要關著：工具說明每次要多送約 8,000 tokens，超過 vLLM 設定的 4,096 上限，一句話都問不了。
+- 同一個對話太長也會超過 4,096 tokens，這時要開新對話。
+- 預設只開在本機。要從 Tailscale 上的其他電腦用，執行 `WEBUI_BIND=<這台的 Tailscale IP> docker compose up -d webui`。
 
 ## 監控和告警
 

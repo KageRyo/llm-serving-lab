@@ -68,6 +68,7 @@ services:
     # request_timeout 也會管到連線，但它要留時間給模型回答，不能設短
     sysctls: {net.ipv4.tcp_syn_retries: 1}
     dns_opt: ["timeout:1", "attempts:1"]
+    networks: [default, ui]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     depends_on:
@@ -90,6 +91,40 @@ services:
       timeout: 3s
       retries: 10
       start_period: 60s
+
+  webui:
+    # Open WebUI v0.14.2-slim（不含內建模型）。鎖定摘要碼
+    image: ghcr.io/open-webui/open-webui@sha256:47559367977a7e68ad67d1cb44680f578b87f619f2ea378cf7aa164bd7d7a482
+    env_file: [{path: webui.env, required: false}]
+    environment:
+      OPENAI_API_BASE_URL: http://gateway:4000/v1
+      ENABLE_OLLAMA_API: "False"           # 只走 Gateway，不直接連模型
+      DEFAULT_MODELS: chat
+      # 內建工具的說明每次要多送約 8,000 tokens，超過 vLLM 設定的 4,096 上限，不關就不能聊天
+      DEFAULT_MODEL_METADATA: '{"capabilities": {"builtin_tools": false}}'
+      ENABLE_SIGNUP: "False"
+      ENABLE_PERSISTENT_CONFIG: "False"    # 設定以這個檔案為準
+      OFFLINE_MODE: "True"
+      CORS_ALLOW_ORIGIN: "http://${WEBUI_BIND:-127.0.0.1}:13080;http://localhost:13080"   # 只接受自己網址來的請求
+      # 每則訊息只多花一次請求取標題，其他自動產生的都關掉
+      ENABLE_TAGS_GENERATION: "False"
+      ENABLE_FOLLOW_UP_GENERATION: "False"
+      ENABLE_MEMORIES: "False"
+      # 用不到又有風險的功能
+      ENABLE_CODE_EXECUTION: "False"
+      ENABLE_CODE_INTERPRETER: "False"
+      ENABLE_PLUGINS: "False"
+      ENABLE_AUTOMATIONS: "False"
+      ENABLE_AUTOMATION_WEBHOOKS: "False"
+      ENABLE_TETHER: "False"
+      ENABLE_COMMUNITY_SHARING: "False"
+    volumes:
+      - webui:/app/backend/data
+    ports: ["${WEBUI_BIND:-127.0.0.1}:13080:8080"]
+    networks: [ui]                         # 碰不到 vLLM、Ollama、資料庫和監控
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      gateway: {condition: service_healthy}
 
   prometheus:
     image: prom/prometheus:v3.6.0
@@ -131,3 +166,7 @@ volumes:
   prometheus:
   grafana:
   gateway-db:
+  webui:
+
+networks:
+  ui:
