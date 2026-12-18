@@ -1,8 +1,8 @@
 # llm-serving-lab
 
-在自己的 RTX 3090（24 GB）上跑 vLLM 和 Ollama，用同一個模型、同一組問題比較兩者在多人同時使用時的差別，再接上監控、告警、API Gateway 和聊天網頁。
+在一張 RTX 3090（24 GB）上架 LLM 服務的練習。先用同一個模型、同一組問題比較 vLLM 和 Ollama，看很多人同時用的時候差多少。接著把服務補齊：監控、告警、API Gateway、聊天網頁，也試了把 vLLM 放上 Kubernetes。
 
-模型是 `Qwen3-4B-Instruct-2507`。vLLM 用 bf16；Ollama 用 fp16 和 q4_K_M（4-bit 量化）兩種。
+模型是 `Qwen3-4B-Instruct-2507`。vLLM 跑 bf16，Ollama 跑 fp16 和 q4_K_M（4-bit 量化）。
 
 ## 怎麼跑
 
@@ -27,7 +27,7 @@ uv run scripts/loadtest.py ollama-fp16 --label ollama-fp16-parallel16
 docker compose stop        # 用完關掉，釋放 GPU
 ```
 
-API 只開在本機：vLLM 在 `127.0.0.1:8100`，Ollama 在 `127.0.0.1:11435`，兩邊都是 OpenAI 相容格式。
+vLLM 在 `127.0.0.1:8100`，Ollama 在 `127.0.0.1:11435`，都能用 OpenAI 的 API 格式呼叫。
 
 ## 結果
 
@@ -51,18 +51,18 @@ API 只開在本機：vLLM 在 `127.0.0.1:8100`，Ollama 在 `127.0.0.1:11435`�
 | Ollama fp16，一次 1 個 | 0.03 | 4.39 | 22.33 | 45.11 |
 | Ollama q4，一次 1 個 | 0.11 | 2.19 | 10.70 | 21.86 |
 
-- **一個人用**：兩邊差不多，量化過的 Ollama 還比較快。
-- **很多人同時用**：vLLM 的總產出一直往上，32 個人同時問，第一個字也不到 0.3 秒就出來。
-- **Ollama 一次只處理 1 個時**：總產出固定，多出來的人都在排隊。調高 `OLLAMA_NUM_PARALLEL` 會改善很多，但要先多佔 GPU 記憶體。
+只有一個人用的時候，兩邊差不多，量化過的 Ollama 還更快。
+
+人一多，差別就出來了。vLLM 的總產出一直往上，32 個人同時問，第一個字也不到 0.3 秒就出來。Ollama 如果一次只處理 1 個，總產出就卡在那裡，其他人都在排隊。把 `OLLAMA_NUM_PARALLEL` 調高會好很多，但會多佔 GPU 記憶體。
 
 ## API Gateway
 
-用 LiteLLM 當入口。使用者拿自己的金鑰呼叫模型 `chat`，背後先走 vLLM，vLLM 失敗就自動改用 Ollama。
+用 LiteLLM 當入口。每個人拿自己的金鑰，呼叫 `chat` 這個模型。平常由 vLLM 回答，vLLM 掛了就自動換 Ollama。
 
 ```bash
 ./scripts/init_gateway_env.sh                       # 第一次用：產生密碼，存在 gateway.env
 docker compose up -d vllm ollama gateway
-# 先把備援模型載好，不然切換時要多等它載入
+# 先把備援模型載好，不然切過去時要多等它載入
 curl -s http://127.0.0.1:11435/api/generate -d '{"model":"qwen3:4b-instruct-2507-q4_K_M","keep_alive":-1}'
 
 uv run scripts/check_gateway.py                     # 驗收：該擋的有沒有擋
@@ -74,16 +74,18 @@ uv run scripts/ask.py "什麼是 API Gateway？" gateway
 
 | 項目 | 怎麼做 |
 |---|---|
-| 金鑰 | 一人或一個程式一把，只能用 `chat`，可以設到期日 |
-| 用量上限 | 每把金鑰設每分鐘次數（rpm）和每分鐘 tokens（tpm），超過回 429 |
-| 紀錄 | 只記誰用了多少，不存問題和回答 |
-| 備援 | 兩個後端都叫 `chat`，用 `order` 排先後 |
+| 金鑰 | 每個人或每個程式一把，只能用 `chat`，可以設到期日 |
+| 用量上限 | 限制每把金鑰每分鐘的次數（rpm）和 tokens（tpm），超過就回 429 |
+| 紀錄 | 只記誰用了多少，不存問答內容 |
+| 備援 | vLLM 和 Ollama 都叫 `chat`，用 `order` 排先後 |
 
-經過 Gateway 的代價：一個人用時，第一個字慢 0.009 秒；32 個人同時用時，總產出從每秒 2,100 降到 1,689 tokens。
+經過 Gateway，一個人用時第一個字慢 0.009 秒；32 個人同時用時，總產出從每秒 2,100 tokens 降到 1,689。
 
-備援演練：強制關掉 vLLM 並且不開回來，每秒送 1 個請求，共 40 個（Ollama 的模型先載好）。40 個全部由 Ollama 回答成功，剛關掉的前 7 秒要等 4 到 5 秒，之後約 0.2 秒。Gateway 每 30 秒會再試一次 vLLM，那幾個請求也要多等約 4 秒；vLLM 恢復後會自動切回去。
+備援演練：把 vLLM 強制關掉、不開回來，然後每秒送 1 個請求，共 40 個。Ollama 的模型已經先載好，40 個全部由它回答成功。
 
-Gateway 和兩個模型 API 都只開在本機。LiteLLM 在 2026 年有兩次發布流程被入侵，所以映像檔鎖定摘要碼，升級前先驗證官方簽章：
+剛關掉的前 7 秒，請求要等 4 到 5 秒，之後降到約 0.2 秒。Gateway 每 30 秒會回頭試一次 vLLM，剛好碰到的請求也會多等約 4 秒。vLLM 恢復後，流量會自動切回去。
+
+LiteLLM 在 2026 年兩次被人放進惡意版本，所以映像檔用 sha256 固定，升級前先驗證官方簽章：
 
 ```bash
 docker run --rm ghcr.io/sigstore/cosign/cosign:v3.1.7 verify \
@@ -94,7 +96,7 @@ docker run --rm ghcr.io/sigstore/cosign/cosign:v3.1.7 verify \
 
 ## 聊天網頁
 
-用 Open WebUI，網址是 http://127.0.0.1:13080 。它有自己的 Gateway 金鑰，所以用量會分開記，vLLM 掛掉時也會自動換 Ollama。
+用 Open WebUI，網址是 http://127.0.0.1:13080 。它走 Gateway，有自己的金鑰，所以用量會分開記，vLLM 掛了也照樣能聊。
 
 ```bash
 uv run scripts/init_webui_env.py        # 第一次用，Gateway 要先開著
@@ -102,17 +104,52 @@ docker compose up -d webui
 grep ADMIN webui.env                    # 登入帳號和密碼
 ```
 
-- 不開放註冊，也關掉執行程式碼、外掛和自動化。
-- 放在獨立網路，只連得到 Gateway，碰不到模型、資料庫和監控。
-- 內建工具要關著：工具說明每次要多送約 8,000 tokens，超過 vLLM 設定的 4,096 上限，一句話都問不了。
-- 同一個對話太長也會超過 4,096 tokens，這時要開新對話。
-- 預設只開在本機。要從 Tailscale 上的其他電腦用，執行 `WEBUI_BIND=<這台的 Tailscale IP> docker compose up -d webui`。
+- 它在獨立的網路裡，只連得到 Gateway，碰不到模型、資料庫和監控。
+- 內建工具不能開。一開，每次都會多送約 8,000 tokens 的工具說明，超過 4,096 的上限，連一句話都問不了。
+- 從其他電腦用：`WEBUI_BIND=<這台的 IP> docker compose up -d webui`。
+
+## Kubernetes
+
+用 k3d 把 Kubernetes（k3s）整個跑在一個 Docker 容器裡，不用動系統設定。要先裝 `k3d` 和 `kubectl`。
+
+```bash
+docker compose stop vllm                # 一張卡放不下兩邊的 vLLM
+k8s/cluster.sh up                       # 第一次要放 vLLM 映像檔進去，約 5 分鐘；之後約 30 秒
+export KUBECONFIG=$PWD/k8s/kubeconfig
+kubectl apply -f k8s/vllm.yaml
+kubectl rollout status deploy/vllm      # 好了之後在 http://127.0.0.1:18100/v1
+
+uv run scripts/k8s_drill.py update      # 演練：update、crash、bad-update
+
+k8s/cluster.sh down                     # 關掉叢集，保留映像檔（約 35 GB，用 purge 才會刪掉）
+docker compose start vllm
+```
+
+演練時每秒送 2 個請求，每個約 3 秒才答完，所以不管什麼時候動手，都有請求做到一半：
+
+| 演練 | 發生什麼事 | 失敗／總數 |
+|---|---|---|
+| `update` | 新 Pod 花約 1 分鐘準備好，接手後才關舊的 | 0／170 |
+| `bad-update` | 新版本起不來，舊的繼續服務，再用 `kubectl rollout undo` 退回 | 0／139 |
+| `crash` | 模型程式被強制砍掉。只有一個 Pod，等 Kubernetes 重啟，59 秒後恢復 | 67／137 |
+
+更新時不斷線，靠的是這幾個設定：
+
+- `maxUnavailable: 0`、`maxSurge: 1`：新的準備好，才關舊的。
+- `startupProbe`、`readinessProbe`：模型載好之前，不送請求給新的 Pod。
+- `--shutdown-timeout=60`：vLLM 關閉前，先把手上的請求做完。預設是 0，會直接砍掉。
+- GPU 分成 2 個名額：只有一張卡，不分的話新 Pod 排不進去。
+- `--kv-cache-memory-bytes`：直接指定 KV cache 要多大。
+
+最後一項是踩過坑才加的。GPU 分成兩個名額，記憶體並沒有跟著隔開。原本用 `--gpu-memory-utilization`，新 Pod 把舊 Pod 佔的記憶體也算成自己用掉的，以為沒空間了，就一直起不來。
+
+監控和 Gateway 接的是 Docker Compose 的 vLLM。
 
 ## 監控和告警
 
 ```bash
 docker compose up -d vllm ollama gateway prometheus alertmanager grafana
-python3 scripts/watch_alerts.py      # 另開一個視窗，告警狀態一變就印出來
+python3 scripts/watch_alerts.py      # 另開一個視窗看，告警狀態一變就會印出來
 
 # 演練一：塞爆請求
 uv run scripts/loadtest.py vllm --label drill-overload --levels 400 --max-tokens 512 --rounds 1
@@ -124,7 +161,7 @@ docker kill llm-serving-lab-vllm-1
 |---|---|---|
 | Grafana | 儀表板 | http://localhost:13000 |
 | Prometheus | 收指標、判斷告警 | http://localhost:19090 |
-| Alertmanager | 把告警分組、靜音 | http://localhost:19093 |
+| Alertmanager | 看目前的告警、設靜音 | http://localhost:19093 |
 
 | 告警 | 什麼時候響 |
 |---|---|
@@ -133,9 +170,7 @@ docker kill llm-serving-lab-vllm-1
 | `VLLMQueueHigh` | 排隊超過 10 個請求，持續 1 分鐘 |
 | `VLLMSlowFirstToken` | 第一個字的 p95 延遲超過 2 秒，持續 1 分鐘 |
 
-這三個網頁開在 `0.0.0.0`，從別台電腦看時，把 `localhost` 換成這台的 IP。它們不用登入，所以只在信任的網路上開。
-
-每條告警怎麼處理、演練結果，寫在 [docs/SOP.md](docs/SOP.md)。目前沒有接 Email 或 Discord 這類通知，告警只在 Alertmanager 網頁上看得到。
+告警響了怎麼處理、演練的結果，都寫在 [docs/SOP.md](docs/SOP.md)。
 
 ![兩場演練時的儀表板](docs/dashboard.png)
 
@@ -143,6 +178,6 @@ docker kill llm-serving-lab-vllm-1
 
 - 每個請求最多輸出 128 tokens，temperature 為 0，時間都從用戶端量。
 - 同時 1、4 個請求時，每輪送 8 個；16、32 個時，每輪就送 16、32 個。
-- 每一級先跑一輪不計分的暖機，再測三輪，總產出取中位數。Ollama fp16 一次 1 個只測一輪。
-- 每個問題開頭都有不同編號，避免前面的快取幫到後面的請求。
-- 問題都很短，所以結果不適用於長文件或 RAG 那種很長的輸入。
+- 每種人數先暖機一輪，不計分，再測三輪，總產出取中位數。只有「Ollama fp16，一次 1 個」是測一輪。
+- 每個問題開頭的編號都不同，免得後面的請求用到前面的快取，測出來變快。
+- 每個問題都只有一句話。

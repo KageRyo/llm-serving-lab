@@ -1,4 +1,3 @@
-# 目前沒有接外部通知管道，告警在 http://127.0.0.1:19093 看。
 route:
   receiver: ui-only
   group_by: [service]        # 同一個服務的告警併成一則

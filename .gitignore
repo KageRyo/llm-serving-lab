@@ -3,3 +3,4 @@ __pycache__/
 *.log
 gateway.env
 webui.env
+k8s/kubeconfig

@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: vllm, labels: {app: vllm}}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 300           # 5 分鐘還沒好，就算這次更新失敗
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}   # 新的準備好才關舊的
+  selector: {matchLabels: {app: vllm}}
+  template:
+    metadata: {labels: {app: vllm}}
+    spec:
+      runtimeClassName: nvidia
+      automountServiceAccountToken: false
+      enableServiceLinks: false          # 不然會塞進 VLLM_PORT 之類的環境變數，跟 vLLM 自己的設定撞名
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.35.0-x86_64
+          imagePullPolicy: IfNotPresent
+          args:
+            - --model=Qwen/Qwen3-4B-Instruct-2507
+            - --revision=cdbee75f17c01a7cc42f958dc650907174af0554
+            - --served-model-name=qwen3-4b
+            - --max-model-len=4096
+            - --shutdown-timeout=60          # 關閉前先把手上的請求做完；預設 0 會直接砍掉
+            # 直接指定 KV cache 大小（1.5 GB）。用 --gpu-memory-utilization 的話，vLLM 會把同一張卡上
+            # 舊 Pod 佔的記憶體也算成自己的，更新時新 Pod 會因為「沒有記憶體」起不來
+            - --kv-cache-memory-bytes=1610612736
+          env:
+            - {name: HF_HUB_OFFLINE, value: "1"}
+          ports: [{name: http, containerPort: 8000}]
+          resources:
+            requests: {cpu: "1", memory: 4Gi}
+            limits: {memory: 12Gi, nvidia.com/gpu: 1}
+          startupProbe:                  # 載模型要一段時間，這段先不要判定它壞掉
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:                # 沒過就不送請求給它
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+          livenessProbe:                 # 連續沒回應就重啟
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop: {sleep: {seconds: 5}}   # 先等流量不再進來，再關
+          volumeMounts:
+            - {name: models, mountPath: /root/.cache/huggingface/hub, readOnly: true}
+            - {name: shm, mountPath: /dev/shm}
+      volumes:
+        - {name: models, hostPath: {path: /models/hub, type: Directory}}
+        - {name: shm, emptyDir: {medium: Memory, sizeLimit: 2Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: vllm}
+spec:
+  type: NodePort
+  selector: {app: vllm}
+  ports: [{name: http, port: 8000, targetPort: http, nodePort: 30100}]

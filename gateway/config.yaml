@@ -21,7 +21,7 @@ router_settings:
 litellm_settings:
   request_timeout: 120
   callbacks: [prometheus]
-  require_auth_for_metrics_endpoint: false   # 只有本機和容器內部連得到
+  require_auth_for_metrics_endpoint: false   # 讓 Prometheus 直接抓
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

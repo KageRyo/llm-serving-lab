@@ -1,5 +1,3 @@
-# 模型 API 沒有設金鑰，和 Gateway 一樣只開在本機（127.0.0.1）；監控網頁開在 0.0.0.0，讓其他電腦也能看。
-# 都不會開機自動啟動，免得一直佔著 GPU。
 name: llm-serving-lab
 
 x-gpu: &gpu
@@ -110,7 +108,7 @@ services:
       ENABLE_TAGS_GENERATION: "False"
       ENABLE_FOLLOW_UP_GENERATION: "False"
       ENABLE_MEMORIES: "False"
-      # 用不到又有風險的功能
+      # 用不到的功能
       ENABLE_CODE_EXECUTION: "False"
       ENABLE_CODE_INTERPRETER: "False"
       ENABLE_PLUGINS: "False"

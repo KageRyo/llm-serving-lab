@@ -1,0 +1,37 @@
+# 把 GPU 登記給 Kubernetes。只有一張卡，所以設成可以排 2 個 Pod：
+# 更新時要新舊版同時在，一張卡只能排 1 個的話，新的會一直等不到 GPU。
+# 這只是輪流用，不會隔開 GPU 記憶體，每個 Pod 用多少要自己限制（vLLM 的 --kv-cache-memory-bytes）。
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: gpu-sharing, namespace: kube-system}
+data:
+  config.yaml: |
+    version: v1
+    sharing:
+      timeSlicing:
+        resources:
+          - {name: nvidia.com/gpu, replicas: 2}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: nvidia-device-plugin, namespace: kube-system}
+spec:
+  selector: {matchLabels: {name: nvidia-device-plugin}}
+  template:
+    metadata: {labels: {name: nvidia-device-plugin}}
+    spec:
+      runtimeClassName: nvidia
+      priorityClassName: system-node-critical
+      containers:
+        - name: plugin
+          image: nvcr.io/nvidia/k8s-device-plugin:v0.20.2@sha256:7673383d44a84bece724d9ca8feeadf4eee69cd46475fdff614cbbca6732d463
+          env:
+            - {name: CONFIG_FILE, value: /config/config.yaml}
+            - {name: NVIDIA_VISIBLE_DEVICES, value: all}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: sockets, mountPath: /var/lib/kubelet/device-plugins}
+            - {name: config, mountPath: /config}
+      volumes:
+        - {name: sockets, hostPath: {path: /var/lib/kubelet/device-plugins, type: Directory}}
+        - {name: config, configMap: {name: gpu-sharing}}
