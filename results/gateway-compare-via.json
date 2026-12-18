@@ -1,0 +1,42 @@
+{
+ "target": "gateway",
+ "model": "chat",
+ "max_tokens": 128,
+ "time": "2026-12-18 15:18",
+ "rows": [
+  {
+   "concurrency": 1,
+   "requests": 24,
+   "errors": 0,
+   "first_error": null,
+   "gpu_mem_mib": 13968,
+   "total_tps": 82.3,
+   "total_tps_rounds": [
+    82.4,
+    82.3,
+    82.2
+   ],
+   "ttft_median_s": 0.029,
+   "ttft_max_s": 0.031,
+   "decode_tps_median": 83.2,
+   "tokens_median": 128.0
+  },
+  {
+   "concurrency": 32,
+   "requests": 96,
+   "errors": 0,
+   "first_error": null,
+   "gpu_mem_mib": 13968,
+   "total_tps": 1689.0,
+   "total_tps_rounds": [
+    1677.9,
+    1689.0,
+    1692.8
+   ],
+   "ttft_median_s": 0.262,
+   "ttft_max_s": 0.372,
+   "decode_tps_median": 61.5,
+   "tokens_median": 128.0
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+{
+ "target": "vllm",
+ "model": "qwen3-4b",
+ "max_tokens": 128,
+ "time": "2026-12-18 15:17",
+ "rows": [
+  {
+   "concurrency": 1,
+   "requests": 24,
+   "errors": 0,
+   "first_error": null,
+   "gpu_mem_mib": 13860,
+   "total_tps": 83.8,
+   "total_tps_rounds": [
+    83.9,
+    83.8,
+    83.6
+   ],
+   "ttft_median_s": 0.02,
+   "ttft_max_s": 0.022,
+   "decode_tps_median": 84.3,
+   "tokens_median": 128.0
+  },
+  {
+   "concurrency": 32,
+   "requests": 96,
+   "errors": 0,
+   "first_error": null,
+   "gpu_mem_mib": 13968,
+   "total_tps": 2099.5,
+   "total_tps_rounds": [
+    2094.7,
+    2099.5,
+    2103.8
+   ],
+   "ttft_median_s": 0.182,
+   "ttft_max_s": 0.242,
+   "decode_tps_median": 72.4,
+   "tokens_median": 128.0
+  }
+ ]
+}

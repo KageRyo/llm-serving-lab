@@ -1,6 +1,6 @@
 # llm-serving-lab
 
-在自己的 RTX 3090（24 GB）上跑 vLLM 和 Ollama，用同一個模型、同一組問題比較兩者在多人同時使用時的差別，再替 vLLM 接上監控和告警。
+在自己的 RTX 3090（24 GB）上跑 vLLM 和 Ollama，用同一個模型、同一組問題比較兩者在多人同時使用時的差別，再接上監控、告警和 API Gateway。
 
 模型是 `Qwen3-4B-Instruct-2507`。vLLM 用 bf16；Ollama 用 fp16 和 q4_K_M（4-bit 量化）兩種。
 
@@ -55,10 +55,47 @@ API 只開在本機：vLLM 在 `127.0.0.1:8100`，Ollama 在 `127.0.0.1:11435`�
 - **很多人同時用**：vLLM 的總產出一直往上，32 個人同時問，第一個字也不到 0.3 秒就出來。
 - **Ollama 一次只處理 1 個時**：總產出固定，多出來的人都在排隊。調高 `OLLAMA_NUM_PARALLEL` 會改善很多，但要先多佔 GPU 記憶體。
 
+## API Gateway
+
+用 LiteLLM 當入口。使用者拿自己的金鑰呼叫模型 `chat`，背後先走 vLLM，vLLM 失敗就自動改用 Ollama。
+
+```bash
+./scripts/init_gateway_env.sh                       # 第一次用：產生密碼，存在 gateway.env
+docker compose up -d vllm ollama gateway
+# 先把備援模型載好，不然切換時要多等它載入
+curl -s http://127.0.0.1:11435/api/generate -d '{"model":"qwen3:4b-instruct-2507-q4_K_M","keep_alive":-1}'
+
+uv run scripts/check_gateway.py                     # 驗收：該擋的有沒有擋
+export GATEWAY_KEY=$(uv run scripts/gateway_key.py my-app --rpm 60 --tpm 50000)
+uv run scripts/ask.py "什麼是 API Gateway？" gateway
+```
+
+管理畫面在 http://127.0.0.1:14000/ui ，帳號 `admin`，密碼是 `gateway.env` 裡的 `LITELLM_MASTER_KEY`。
+
+| 項目 | 怎麼做 |
+|---|---|
+| 金鑰 | 一人或一個程式一把，只能用 `chat`，可以設到期日 |
+| 用量上限 | 每把金鑰設每分鐘次數（rpm）和每分鐘 tokens（tpm），超過回 429 |
+| 紀錄 | 只記誰用了多少，不存問題和回答 |
+| 備援 | 兩個後端都叫 `chat`，用 `order` 排先後 |
+
+經過 Gateway 的代價：一個人用時，第一個字慢 0.009 秒；32 個人同時用時，總產出從每秒 2,100 降到 1,689 tokens。
+
+備援演練：每秒送 1 個請求，共 120 個，中途強制關掉 vLLM，約 30 秒後再開。備援模型先載好時，120 個全部成功。但 vLLM 剛關掉的前十幾秒，請求要等約 36 秒才拿到回答；約 30 秒後，等待降到 1 秒以內。
+
+Gateway 和兩個模型 API 都只開在本機。LiteLLM 在 2026 年有兩次發布流程被入侵，所以映像檔鎖定摘要碼，升級前先驗證官方簽章：
+
+```bash
+docker run --rm ghcr.io/sigstore/cosign/cosign:v3.1.7 verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm@sha256:82cf850efed986f1ccef9a0b1d4c05b142636a33c13fca14e740fe7d0e1ce735
+```
+
 ## 監控和告警
 
 ```bash
-docker compose up -d vllm prometheus alertmanager grafana
+docker compose up -d vllm ollama gateway prometheus alertmanager grafana
 python3 scripts/watch_alerts.py      # 另開一個視窗，告警狀態一變就印出來
 
 # 演練一：塞爆請求
@@ -75,11 +112,12 @@ docker kill llm-serving-lab-vllm-1
 
 | 告警 | 什麼時候響 |
 |---|---|
+| `GatewayDown` | 抓不到 Gateway，持續 1 分鐘 |
 | `VLLMDown` | 抓不到 vLLM，持續 1 分鐘 |
 | `VLLMQueueHigh` | 排隊超過 10 個請求，持續 1 分鐘 |
 | `VLLMSlowFirstToken` | 第一個字的 p95 延遲超過 2 秒，持續 1 分鐘 |
 
-這三個網頁開在 `0.0.0.0`，從別台電腦看時，把 `localhost` 換成這台的 IP。它們不用登入，所以只在信任的網路上開。vLLM 和 Ollama 的 API 沒有金鑰，只開在本機。
+這三個網頁開在 `0.0.0.0`，從別台電腦看時，把 `localhost` 換成這台的 IP。它們不用登入，所以只在信任的網路上開。
 
 每條告警怎麼處理、演練結果，寫在 [docs/SOP.md](docs/SOP.md)。目前沒有接 Email 或 Discord 這類通知，告警只在 Alertmanager 網頁上看得到。
 

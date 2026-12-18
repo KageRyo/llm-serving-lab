@@ -8,6 +8,19 @@
 docker compose logs --tail 300 vllm > /tmp/vllm-$(date +%H%M).log
 ```
 
+## GatewayDown
+
+所有請求都會經過 Gateway，它掛掉等於全部停擺，所以最優先處理。
+
+1. 看容器狀態和最後的 log：`docker compose ps -a gateway gateway-db`、`docker compose logs --tail 50 gateway`。
+2. 先確認 `gateway-db` 是 healthy。金鑰存在資料庫裡，資料庫沒起來，Gateway 也不會啟動。
+3. 重啟：`docker compose up -d gateway`，等 `curl -f http://127.0.0.1:14000/health/readiness` 成功。
+4. 恢復後跑 `uv run scripts/check_gateway.py`，確認金鑰和用量限制還有效。
+
+使用者回報 429 時，先看錯誤內容：
+- 提到 rate limit：這把金鑰超過用量上限，是正常阻擋。
+- `No deployments available`：後端全部連不上，照 VLLMDown 處理。
+
 ## VLLMDown
 
 Prometheus 連續 1 分鐘抓不到 vLLM。這時排隊和延遲的指標也會一起消失，圖上沒有異常不代表沒事。
@@ -20,6 +33,8 @@ Prometheus 連續 1 分鐘抓不到 vLLM。這時排隊和延遲的指標也會�
 2. 看 GPU 有沒有被別的程式佔走：`nvidia-smi`。
 3. 重啟：`docker compose up -d vllm`，等 `curl -f http://127.0.0.1:8100/health` 成功。
 4. 剛改過設定或換過版本才掛掉：用 `git diff` 找出改了什麼，退回上一版的 `compose.yaml` 再啟動。
+
+經過 Gateway 的請求會自動改走 Ollama，使用者還能用，但速度和同時能處理的人數都比較差，所以還是要盡快修好。
 
 計畫中的重啟，先在 Alertmanager 設靜音（silence），免得誤報。
 

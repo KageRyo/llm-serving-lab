@@ -1,0 +1,29 @@
+model_list:
+  - model_name: chat                  # 使用者只看到這個名字，背後換模型不用改程式
+    litellm_params:
+      model: hosted_vllm/qwen3-4b
+      api_base: http://vllm:8000/v1
+      api_key: none
+      order: 1
+  - model_name: chat                  # 同一個名字，vLLM 失敗時自動改用這個
+    litellm_params:
+      model: openai/qwen3:4b-instruct-2507-q4_K_M
+      api_base: http://ollama:11434/v1
+      api_key: none
+      order: 2
+
+router_settings:
+  # 備援用 order，不用 fallbacks：fallbacks 會檢查金鑰有沒有備援模型的權限，沒有就跳過，等於沒有備援
+  num_retries: 0                      # 不重試同一個後端，失敗就直接換備援
+  allowed_fails: 2                    # 失敗超過 2 次就先別再試 vLLM
+  cooldown_time: 30                   # 過 30 秒再試一次
+
+litellm_settings:
+  request_timeout: 120
+  callbacks: [prometheus]
+  require_auth_for_metrics_endpoint: false   # 只有本機和容器內部連得到
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  store_prompts_in_spend_logs: false  # 只記誰用了多少，不存問了什麼

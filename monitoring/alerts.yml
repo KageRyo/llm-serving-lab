@@ -28,3 +28,13 @@ groups:
         annotations:
           summary: "第一個字的 p95 延遲超過 2 秒，已經持續 1 分鐘（目前 {{ $value | humanizeDuration }}）"
           runbook: "docs/SOP.md#vllmslowfirsttoken"
+
+  - name: gateway
+    rules:
+      - alert: GatewayDown
+        expr: up{job="gateway"} == 0
+        for: 1m
+        labels: {severity: critical, service: gateway}
+        annotations:
+          summary: "Gateway 已經 1 分鐘沒有回應，所有使用者都受影響"
+          runbook: "docs/SOP.md#gatewaydown"

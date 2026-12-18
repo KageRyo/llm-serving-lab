@@ -1,4 +1,4 @@
-# 模型 API 沒有設金鑰，只開在本機（127.0.0.1）；監控網頁開在 0.0.0.0，讓其他電腦也能看。
+# 模型 API 沒有設金鑰，和 Gateway 一樣只開在本機（127.0.0.1）；監控網頁開在 0.0.0.0，讓其他電腦也能看。
 # 都不會開機自動啟動，免得一直佔著 GPU。
 name: llm-serving-lab
 
@@ -54,6 +54,39 @@ services:
       retries: 3
       start_period: 30s
 
+  gateway:
+    # v1.108.32（LTS）。鎖定摘要碼，不用 latest；驗證簽章的指令在 README
+    image: ghcr.io/berriai/litellm@sha256:82cf850efed986f1ccef9a0b1d4c05b142636a33c13fca14e740fe7d0e1ce735
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    env_file: [{path: gateway.env, required: false}]
+    environment:
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"   # 啟動時不連外抓價格表
+    volumes:
+      - ./gateway/config.yaml:/app/config.yaml:ro
+    ports: ["127.0.0.1:14000:4000"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      gateway-db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+
+  gateway-db:                        # 存金鑰和用量，不對外開 port
+    image: postgres:17-alpine
+    env_file: [{path: gateway.env, required: false}]
+    volumes:
+      - gateway-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "litellm"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
+
   prometheus:
     image: prom/prometheus:v3.6.0
     command:
@@ -93,3 +126,4 @@ volumes:
   ollama:
   prometheus:
   grafana:
+  gateway-db:
