@@ -1,0 +1,73 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["httpx"]
+# ///
+"""Send 1, 4, 16, 32 requests at the same time and measure what each client sees.
+
+uv run scripts/loadtest.py vllm --label vllm-util0.85
+Every prompt starts with its own number, so the prefix cache cannot help from one to the next.
+"""
+import argparse
+import asyncio
+import json
+import statistics as st
+import subprocess
+import time
+from pathlib import Path
+
+import httpx
+from common import TARGETS, chat
+
+TOPICS = ["Kubernetes 的 liveness 和 readiness probe", "GPU 記憶體裡的 KV cache", "Prometheus 怎麼收集指標",
+          "為什麼推論服務要做批次處理", "模型量化的優缺點", "API Gateway 的用途", "RAG 的運作流程", "服務告警怎麼避免誤報"]
+
+
+def gpu_mem():
+    out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                         capture_output=True, text=True, check=True).stdout
+    return int(out.split()[0])
+
+
+async def level(client, target, n, total, max_tokens, seed):
+    gate = asyncio.Semaphore(n)
+
+    async def one(i):
+        async with gate:
+            return await chat(client, target, f"[{seed}-{n}-{i}] 請詳細說明{TOPICS[i % len(TOPICS)]}，並舉例。", max_tokens)
+
+    t0 = time.perf_counter()
+    res = await asyncio.gather(*(one(i) for i in range(total)), return_exceptions=True)
+    wall = time.perf_counter() - t0
+    ok = [r for r in res if isinstance(r, dict)]
+    bad = [repr(r) for r in res if not isinstance(r, dict)]
+    row = {"concurrency": n, "requests": total, "errors": len(bad), "first_error": bad[0] if bad else None,
+           "wall_s": round(wall, 2), "gpu_mem_mib": gpu_mem()}
+    if ok:
+        row |= {"ttft_median_s": round(st.median(r["ttft"] for r in ok), 3),
+                "ttft_max_s": round(max(r["ttft"] for r in ok), 3),
+                "decode_tps_median": round(st.median(r["decode_tps"] for r in ok), 1),
+                "total_tps": round(sum(r["tokens"] for r in ok) / wall, 1),
+                "tokens_median": st.median(r["tokens"] for r in ok)}
+    return row
+
+
+async def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("target", choices=TARGETS)
+    p.add_argument("--label", required=True)
+    p.add_argument("--levels", type=int, nargs="+", default=[1, 4, 16, 32])
+    p.add_argument("--max-tokens", type=int, default=128)
+    a = p.parse_args()
+    seed, rows = int(time.time()), []
+    async with httpx.AsyncClient(timeout=600, limits=httpx.Limits(max_connections=None)) as c:
+        await chat(c, a.target, f"[{seed}] 暖機，請說你好。", 16)      # load the model first, not measured
+        for n in a.levels:
+            row = await level(c, a.target, n, max(8, n), a.max_tokens, seed)
+            rows.append(row)
+            print(json.dumps(row, ensure_ascii=False), flush=True)
+    out = Path(__file__).parent.parent / "results" / f"{a.label}.json"
+    out.write_text(json.dumps({"target": a.target, "model": TARGETS[a.target][1], "max_tokens": a.max_tokens,
+                               "time": time.strftime("%Y-%m-%d %H:%M"), "rows": rows}, ensure_ascii=False, indent=1) + "\n")
+
+
+asyncio.run(main())
