@@ -64,6 +64,10 @@ services:
     volumes:
       - ./gateway/config.yaml:/app/config.yaml:ro
     ports: ["127.0.0.1:14000:4000"]
+    # 後端容器停掉時，連線封包會無聲消失。約 3 秒連不上就放棄，才能馬上換備援；
+    # request_timeout 也會管到連線，但它要留時間給模型回答，不能設短
+    sysctls: {net.ipv4.tcp_syn_retries: 1}
+    dns_opt: ["timeout:1", "attempts:1"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     depends_on:
