@@ -28,6 +28,7 @@ services:
       - ${HOME}/.cache/huggingface/hub:/root/.cache/huggingface/hub:ro
     ports: ["127.0.0.1:8100:8000"]
     shm_size: 4gb
+    stop_grace_period: 60s          # 預設 10 秒不夠它收尾，會被強制關掉（exit 137）
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 10s

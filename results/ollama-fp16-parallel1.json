@@ -1,0 +1,68 @@
+{
+ "target": "ollama-fp16",
+ "model": "qwen3:4b-instruct-2507-fp16",
+ "max_tokens": 128,
+ "time": "2026-12-18 14:44",
+ "rows": [
+  {
+   "concurrency": 1,
+   "requests": 8,
+   "errors": 0,
+   "first_error": null,
+   "gpu_mem_mib": 10447,
+   "total_tps": 88.0,
+   "total_tps_rounds": [
+    88.0
+   ],
+   "ttft_median_s": 0.027,
+   "ttft_max_s": 0.029,
+   "decode_tps_median": 89.0,
+   "tokens_median": 128.0
+  },
+  {
+   "concurrency": 4,
+   "requests": 8,
+   "errors": 0,
+   "first_error": null,
+   "gpu_mem_mib": 10453,
+   "total_tps": 88.1,
+   "total_tps_rounds": [
+    88.1
+   ],
+   "ttft_median_s": 4.376,
+   "ttft_max_s": 4.392,
+   "decode_tps_median": 89.0,
+   "tokens_median": 128.0
+  },
+  {
+   "concurrency": 16,
+   "requests": 16,
+   "errors": 0,
+   "first_error": null,
+   "gpu_mem_mib": 10453,
+   "total_tps": 86.1,
+   "total_tps_rounds": [
+    86.1
+   ],
+   "ttft_median_s": 11.176,
+   "ttft_max_s": 22.327,
+   "decode_tps_median": 87.2,
+   "tokens_median": 128.0
+  },
+  {
+   "concurrency": 32,
+   "requests": 32,
+   "errors": 0,
+   "first_error": null,
+   "gpu_mem_mib": 10453,
+   "total_tps": 88.0,
+   "total_tps_rounds": [
+    88.0
+   ],
+   "ttft_median_s": 22.559,
+   "ttft_max_s": 45.113,
+   "decode_tps_median": 89.3,
+   "tokens_median": 128.0
+  }
+ ]
+}
