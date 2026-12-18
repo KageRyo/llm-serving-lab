@@ -1,0 +1,30 @@
+# 門檻的依據：壓測時同時 32 個短請求都不用排隊，第一個字最慢 0.24 秒（見 README）。
+groups:
+  - name: vllm
+    rules:
+      - alert: VLLMDown
+        expr: up{job="vllm"} == 0
+        for: 1m
+        labels: {severity: critical, service: vllm}
+        annotations:
+          summary: "vLLM 已經 1 分鐘沒有回應"
+          runbook: "docs/SOP.md#vllmdown"
+
+      - alert: VLLMQueueHigh
+        expr: sum(vllm:num_requests_waiting{job="vllm"}) > 10
+        for: 1m
+        labels: {severity: warning, service: vllm}
+        annotations:
+          summary: "排隊的請求超過 10 個，已經持續 1 分鐘（目前 {{ $value | humanize }} 個）"
+          runbook: "docs/SOP.md#vllmqueuehigh"
+
+      - alert: VLLMSlowFirstToken
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{job="vllm"}[2m]))
+          ) > 2
+        for: 1m
+        labels: {severity: warning, service: vllm}
+        annotations:
+          summary: "第一個字的 p95 延遲超過 2 秒，已經持續 1 分鐘（目前 {{ $value | humanizeDuration }}）"
+          runbook: "docs/SOP.md#vllmslowfirsttoken"

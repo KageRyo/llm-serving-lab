@@ -1,6 +1,6 @@
 # llm-serving-lab
 
-在自己的 RTX 3090（24 GB）上跑 vLLM 和 Ollama，用同一個模型、同一組問題比較兩者在多人同時使用時的差別。
+在自己的 RTX 3090（24 GB）上跑 vLLM 和 Ollama，用同一個模型、同一組問題比較兩者在多人同時使用時的差別，再替 vLLM 接上監控和告警。
 
 模型是 `Qwen3-4B-Instruct-2507`。vLLM 用 bf16；Ollama 用 fp16 和 q4_K_M（4-bit 量化）兩種。
 
@@ -9,7 +9,7 @@
 ```bash
 # 模型只要下載一次
 uvx --from huggingface_hub hf download Qwen/Qwen3-4B-Instruct-2507 --revision cdbee75f17c01a7cc42f958dc650907174af0554
-docker compose up -d
+docker compose up -d vllm ollama
 docker compose exec ollama ollama pull qwen3:4b-instruct-2507-q4_K_M
 docker compose exec ollama ollama pull qwen3:4b-instruct-2507-fp16
 
@@ -54,6 +54,34 @@ API 只開在本機：vLLM 在 `127.0.0.1:8100`，Ollama 在 `127.0.0.1:11435`�
 - **一個人用**：兩邊差不多，量化過的 Ollama 還比較快。
 - **很多人同時用**：vLLM 的總產出一直往上，32 個人同時問，第一個字也不到 0.3 秒就出來。
 - **Ollama 一次只處理 1 個時**：總產出固定，多出來的人都在排隊。調高 `OLLAMA_NUM_PARALLEL` 會改善很多，但要先多佔 GPU 記憶體。
+
+## 監控和告警
+
+```bash
+docker compose up -d vllm prometheus alertmanager grafana
+python3 scripts/watch_alerts.py      # 另開一個視窗，告警狀態一變就印出來
+
+# 演練一：塞爆請求
+uv run scripts/loadtest.py vllm --label drill-overload --levels 400 --max-tokens 512 --rounds 1
+# 演練二：直接砍掉
+docker kill llm-serving-lab-vllm-1
+```
+
+| 服務 | 用途 | 網址 |
+|---|---|---|
+| Grafana | 儀表板 | http://localhost:13000 |
+| Prometheus | 收指標、判斷告警 | http://localhost:19090 |
+| Alertmanager | 把告警分組、靜音 | http://localhost:19093 |
+
+| 告警 | 什麼時候響 |
+|---|---|
+| `VLLMDown` | 抓不到 vLLM，持續 1 分鐘 |
+| `VLLMQueueHigh` | 排隊超過 10 個請求，持續 1 分鐘 |
+| `VLLMSlowFirstToken` | 第一個字的 p95 延遲超過 2 秒，持續 1 分鐘 |
+
+每條告警怎麼處理、演練結果，寫在 [docs/SOP.md](docs/SOP.md)。目前沒有接 Email 或 Discord 這類通知，告警只在 Alertmanager 網頁上看得到。
+
+![兩場演練時的儀表板](docs/dashboard.png)
 
 ## 怎麼量的
 

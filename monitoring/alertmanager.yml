@@ -1,0 +1,16 @@
+# 目前沒有接外部通知管道，告警在 http://127.0.0.1:19093 看。
+route:
+  receiver: ui-only
+  group_by: [service]        # 同一個服務的告警併成一則
+  group_wait: 10s            # 第一則先等 10 秒，看有沒有同一批的
+  group_interval: 1m         # 同一組有新告警時，最快隔 1 分鐘再通知
+  repeat_interval: 4h        # 沒處理的話，隔 4 小時再提醒
+
+# 服務整個掛掉時，不用再另外通知排隊和延遲
+inhibit_rules:
+  - source_matchers: [alertname = VLLMDown]
+    target_matchers: [severity = warning]
+    equal: [service]
+
+receivers:
+  - name: ui-only

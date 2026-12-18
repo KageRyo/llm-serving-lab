@@ -1,0 +1,23 @@
+{
+ "target": "vllm",
+ "model": "qwen3-4b",
+ "max_tokens": 512,
+ "time": "2026-12-18 14:58",
+ "rows": [
+  {
+   "concurrency": 400,
+   "requests": 400,
+   "errors": 0,
+   "first_error": null,
+   "gpu_mem_mib": 14145,
+   "total_tps": 2217.8,
+   "total_tps_rounds": [
+    2217.8
+   ],
+   "ttft_median_s": 4.56,
+   "ttft_max_s": 73.935,
+   "decode_tps_median": 15.7,
+   "tokens_median": 512.0
+  }
+ ]
+}
