@@ -163,6 +163,10 @@ docker kill llm-serving-lab-vllm-1
 | Prometheus | 收指標、判斷告警 | http://localhost:19090 |
 | Alertmanager | 看目前的告警、設靜音 | http://localhost:19093 |
 
+- 這三個服務都不用登入，連得到 Alertmanager 的人就能設靜音，所以預設只有這台電腦能開。
+- 從其他電腦看：`MONITORING_BIND=<這台的 IP> docker compose up -d prometheus alertmanager grafana`。只在信任的網路裡這樣開。
+- 這樣開之後，這台的 `localhost` 和 `127.0.0.1` 會連不上，`watch_alerts.py` 也不能用。看完拿掉 `MONITORING_BIND`，再跑一次同樣的指令就會改回來。
+
 | 告警 | 什麼時候響 |
 |---|---|
 | `GatewayDown` | 抓不到 Gateway，持續 1 分鐘 |
