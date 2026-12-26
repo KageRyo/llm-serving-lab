@@ -134,13 +134,13 @@ services:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus:/prometheus
-    ports: ["0.0.0.0:19090:9090"]
+    ports: ["${MONITORING_BIND:-127.0.0.1}:19090:9090"]   # 監控都不用登入，預設只給本機用
 
   alertmanager:
     image: prom/alertmanager:v0.35.1
     volumes:
       - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
-    ports: ["0.0.0.0:19093:9093"]
+    ports: ["${MONITORING_BIND:-127.0.0.1}:19093:9093"]
 
   grafana:
     image: grafana/grafana:13.1.0
@@ -157,7 +157,7 @@ services:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/etc/lab-dashboards:ro
       - grafana:/var/lib/grafana       # 第一次建資料庫要幾分鐘，存起來就不用重跑
-    ports: ["0.0.0.0:13000:3000"]
+    ports: ["${MONITORING_BIND:-127.0.0.1}:13000:3000"]
 
 volumes:
   ollama:
