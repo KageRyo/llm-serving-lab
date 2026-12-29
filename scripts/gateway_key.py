@@ -10,8 +10,7 @@ import argparse
 from pathlib import Path
 
 import httpx
-
-URL = "http://127.0.0.1:14000"
+from common import GATEWAY_URL as URL
 
 
 def admin():
