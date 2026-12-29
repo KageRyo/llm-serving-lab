@@ -14,7 +14,7 @@ flowchart LR
         webui
     end
     webui --> gateway[gateway<br>LiteLLM]
-    subgraph default [default 網路]
+    subgraph main [default 網路]
         gateway -->|平常| vllm[vllm<br>GPU，8100]
         gateway -.->|vLLM 掛掉時| ollama[ollama<br>GPU，11435]
         gateway --> db[(gateway-db<br>金鑰和用量)]
