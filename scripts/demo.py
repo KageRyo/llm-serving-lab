@@ -91,9 +91,12 @@ def main():
     check("金鑰和用量限制", limits.returncode == 0, "結果如上")
 
     query = 'up == 1 or vllm:num_requests_waiting or vllm:time_to_first_token_seconds_bucket{le="+Inf"}'
-    found = httpx.get(f"{prometheus}/api/v1/query", params={"query": query}).json()["data"]["result"]
-    names = sorted(r["metric"]["__name__"] + (f"({r['metric']['job']})" if r["metric"]["__name__"] == "up" else "")
-                   for r in found)
+    names, deadline = [], time.perf_counter() + 30           # 每 5 秒才抓一次，剛啟動時可能還沒輪到
+    while len(names) < 4 and time.perf_counter() < deadline:
+        time.sleep(1)
+        found = httpx.get(f"{prometheus}/api/v1/query", params={"query": query}).json()["data"]["result"]
+        names = sorted(r["metric"]["__name__"] + (f"({r['metric']['job']})" if r["metric"]["__name__"] == "up" else "")
+                       for r in found)
     check("Prometheus 收得到告警要用的指標", len(names) == 4, names)
 
     from gateway_key import admin, create
