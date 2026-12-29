@@ -57,7 +57,7 @@ vLLM 在 `127.0.0.1:8100`，Ollama 在 `127.0.0.1:11435`，都能用 OpenAI 的 
 vLLM 和 Ollama 換成假的後端，只會回固定的一句話。Gateway、金鑰、Prometheus 和告警規則都是真的，設定也沒改。要先裝 `uv` 和 Docker Compose 2.24.4 以上。
 
 ```bash
-uv run scripts/demo.py           # 啟動、驗收、收乾淨，約 3 分鐘，不含第一次下載映像檔
+uv run scripts/demo.py           # 啟動、驗收、收乾淨，約 3 到 5 分鐘，不含第一次下載映像檔
 uv run scripts/demo.py --keep    # 驗收完先不關，會印出可以直接問問題的指令
 docker compose -f compose.yaml -f compose.demo.yaml down -v    # 玩完再收掉
 ```
