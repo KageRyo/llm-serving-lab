@@ -52,6 +52,20 @@ jobs:
             python3 -m json.tool "$file" > /dev/null
           done
 
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.5"
+          enable-cache: false
+      - name: Run the gateway with fake backends and check it
+        run: uv run scripts/demo.py
+
   kubernetes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
