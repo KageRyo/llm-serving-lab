@@ -4,6 +4,29 @@
 
 模型是 `Qwen3-4B-Instruct-2507`。vLLM 跑 bf16，Ollama 跑 fp16 和 q4_K_M（4-bit 量化）。
 
+## 架構
+
+```mermaid
+flowchart LR
+    browser([瀏覽器]) -->|13080| webui[webui<br>Open WebUI]
+    app([程式]) -->|14000，帶金鑰| gateway
+    subgraph ui [ui 網路]
+        webui
+    end
+    webui --> gateway[gateway<br>LiteLLM]
+    subgraph default [default 網路]
+        gateway -->|平常| vllm[vllm<br>GPU，8100]
+        gateway -.->|vLLM 掛掉時| ollama[ollama<br>GPU，11435]
+        gateway --> db[(gateway-db<br>金鑰和用量)]
+        prometheus[prometheus<br>19090] -->|抓指標| vllm
+        prometheus -->|抓指標| gateway
+        prometheus -->|送告警| alertmanager[alertmanager<br>19093]
+        grafana[grafana<br>13000] -->|查指標| prometheus
+    end
+```
+
+數字是這台電腦上的 port，預設都只綁 `127.0.0.1`。`gateway` 同時接在兩個網路上，`webui` 只碰得到它。
+
 ## 怎麼跑
 
 ```bash
@@ -28,6 +51,24 @@ docker compose stop        # 用完關掉，釋放 GPU
 ```
 
 vLLM 在 `127.0.0.1:8100`，Ollama 在 `127.0.0.1:11435`，都能用 OpenAI 的 API 格式呼叫。
+
+## 沒有 GPU 也能試
+
+vLLM 和 Ollama 換成假的後端，只會回固定的一句話。Gateway、金鑰、Prometheus 和告警規則都是真的，設定也沒改。要先裝 `uv` 和 Docker Compose 2.24.4 以上。
+
+```bash
+uv run scripts/demo.py           # 啟動、驗收、收乾淨，約 3 分鐘，不含第一次下載映像檔
+uv run scripts/demo.py --keep    # 驗收完先不關，會印出可以直接問問題的指令
+docker compose -f compose.yaml -f compose.demo.yaml down -v    # 玩完再收掉
+```
+
+它會檢查這幾件事，CI 每次也會跑：
+
+- 沒有金鑰或亂填會被擋，一般金鑰只能用 `chat`，超過每分鐘上限就回 429。
+- 強制關掉 vLLM 後，每秒送 1 個請求，20 個全部由 Ollama 回答成功。
+- vLLM 恢復後，流量會自動切回去，中間沒有失敗。
+
+每個回答開頭都有 `[vllm]` 或 `[ollama]`，看得出是誰答的。容器、資料和 port 都跟正式的分開，Gateway 在 `127.0.0.1:24000`。
 
 ## 結果
 
@@ -84,6 +125,8 @@ uv run scripts/ask.py "什麼是 API Gateway？" gateway
 備援演練：把 vLLM 強制關掉、不開回來，然後每秒送 1 個請求，共 40 個。Ollama 的模型已經先載好，40 個全部由它回答成功。
 
 剛關掉的前 7 秒，請求要等 4 到 5 秒，之後降到約 0.2 秒。Gateway 每 30 秒會回頭試一次 vLLM，剛好碰到的請求也會多等約 4 秒。vLLM 恢復後，流量會自動切回去。
+
+vLLM 掛掉的當下，已經在串流回答的請求救不回來：HTTP 狀態還是 200，但答到一半會收到一個 `error`，用戶端要自己重送。
 
 LiteLLM 在 2026 年兩次被人放進惡意版本，所以映像檔用 sha256 固定，升級前先驗證官方簽章：
 
