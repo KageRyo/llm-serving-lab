@@ -53,9 +53,10 @@ async def level(client, target, n, rounds, max_tokens, seed):
     row = {"concurrency": n, "requests": total * rounds, "errors": len(bad), "first_error": bad[0] if bad else None,
            "gpu_mem_mib": gpu_mem(), "total_tps": st.median(tps), "total_tps_rounds": tps}
     if ok:
+        speeds = [r["decode_tps"] for r in ok if r["decode_tps"]]      # an answer of one token has no decode speed
         row |= {"ttft_median_s": round(st.median(r["ttft"] for r in ok), 3),
                 "ttft_max_s": round(max(r["ttft"] for r in ok), 3),
-                "decode_tps_median": round(st.median(r["decode_tps"] for r in ok), 1),
+                "decode_tps_median": round(st.median(speeds), 1) if speeds else None,
                 "tokens_median": st.median(r["tokens"] for r in ok)}
     return row
 
@@ -80,4 +81,5 @@ async def main():
                                "time": time.strftime("%Y-%m-%d %H:%M"), "rows": rows}, ensure_ascii=False, indent=1) + "\n")
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
