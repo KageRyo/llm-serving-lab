@@ -3,8 +3,9 @@ import json
 import os
 import time
 
+GATEWAY_URL = os.environ.get("GATEWAY_URL", "http://127.0.0.1:14000")   # demo.py runs the gateway on another port
 TARGETS = {
-    "gateway": ("http://127.0.0.1:14000/v1", "chat"),       # needs GATEWAY_KEY
+    "gateway": (f"{GATEWAY_URL}/v1", "chat"),               # needs GATEWAY_KEY
     "vllm": ("http://127.0.0.1:8100/v1", "qwen3-4b"),
     "ollama-fp16": ("http://127.0.0.1:11435/v1", "qwen3:4b-instruct-2507-fp16"),
     "ollama-q4": ("http://127.0.0.1:11435/v1", "qwen3:4b-instruct-2507-q4_K_M"),

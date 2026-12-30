@@ -1,0 +1,42 @@
+# 沒有 GPU 時用，疊在 compose.yaml 上面：vllm 和 ollama 換成假的後端，Gateway、監控和告警照原本的設定跑。
+# 用法在 README 的「沒有 GPU 也能試」。`!reset` 和 `!override` 要 Docker Compose 2.24.4 以上。
+name: llm-serving-lab-demo           # 容器、網路和 volume 都和正式的分開
+
+services:
+  vllm:
+    image: python:3.14-alpine
+    init: true
+    command: ["python3", "/fake_llm.py", "vllm", "8000", "qwen3-4b"]
+    deploy: !reset null
+    volumes: !override ["./scripts/fake_llm.py:/fake_llm.py:ro"]
+    ports: !reset []
+
+  ollama:
+    image: python:3.14-alpine
+    init: true
+    command: ["python3", "/fake_llm.py", "ollama", "11434", "qwen3:4b-instruct-2507-q4_K_M"]
+    deploy: !reset null
+    volumes: !override ["./scripts/fake_llm.py:/fake_llm.py:ro"]
+    ports: !reset []
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:11434/health', timeout=3)"]
+
+  gateway-db:                        # 放在記憶體裡：第一次啟動要跑兩百多個資料庫遷移，硬碟慢的話要好幾分鐘
+    volumes: !reset []
+    tmpfs: [/var/lib/postgresql/data]
+
+  gateway:
+    ports: !override ["127.0.0.1:${DEMO_GATEWAY_PORT:-24000}:4000"]
+    healthcheck: {start_period: 300s}   # 慢的電腦光載入程式就要好幾分鐘
+
+  prometheus:
+    ports: !override ["127.0.0.1:${DEMO_PROMETHEUS_PORT:-29090}:9090"]
+
+  alertmanager:
+    ports: !override ["127.0.0.1:${DEMO_ALERTMANAGER_PORT:-29093}:9093"]
+
+  grafana:
+    ports: !override ["127.0.0.1:${DEMO_GRAFANA_PORT:-23000}:3000"]
+
+  webui:
+    profiles: [webui]                # 聊天網頁要另外的金鑰，這裡不開
