@@ -29,7 +29,9 @@ jobs:
           version: "0.13.5"
           enable-cache: false
       - name: Check Python scripts
-        run: uvx ruff@0.16.3 check scripts
+        run: uvx ruff@0.16.3 check scripts tests
+      - name: Test how results are measured and shown
+        run: uv run --with httpx python -m unittest discover tests
       - name: Check shell scripts
         run: git ls-files -z -- '*.sh' | xargs -0 -r shellcheck --severity=warning --
 
