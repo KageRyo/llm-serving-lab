@@ -46,6 +46,8 @@ jobs:
         run: docker compose config --quiet
       - name: Check Prometheus and alert rules
         run: docker compose run --rm --no-deps --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
+      - name: Test alert rules
+        run: docker compose run --rm --no-deps -v ./monitoring:/rules:ro --entrypoint promtool prometheus test rules /rules/alerts_test.yml
       - name: Check Alertmanager
         run: docker compose run --rm --no-deps --entrypoint amtool alertmanager check-config /etc/alertmanager/alertmanager.yml
       - name: Check Grafana dashboards
