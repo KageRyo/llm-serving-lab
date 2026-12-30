@@ -32,6 +32,8 @@ async def chat(client, target, prompt, max_tokens, on_text=None):
             if not line.startswith("data: ") or line == "data: [DONE]":
                 continue
             d = json.loads(line[6:])
+            if d.get("error"):                    # the status was already 200 when the backend failed
+                raise RuntimeError(f"stream error: {str(d['error'])[:300]}")
             if d.get("usage"):
                 tokens = d["usage"]["completion_tokens"]
             piece = d["choices"][0]["delta"].get("content") if d.get("choices") else None
